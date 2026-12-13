@@ -363,7 +363,7 @@ select.junction-select option, select.junction-select optgroup {
 .sig-phase-num { width: 16px; font-size: 10px; color: var(--text-muted); }
 .sig-label     { width: 20px; font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); }
 .sig-track     { flex: 1; height: 10px; background: var(--panel-hi); border-radius: 6px; overflow: hidden; border: 1px solid var(--border-dim); }
-.sig-fill      { height: 100%; border-radius: 6px; transition: width var(--t-slow); }
+.sig-fill      { height: 100%; border-radius: 6px; transition: width 0.2s linear, background-color 0.2s ease; }
 .sig-secs      { width: 38px; text-align: right; font-family: var(--font-mono); font-size: 12px; color: var(--text); }
 .sig-score     { width: 60px; text-align: right; font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); }
 
@@ -546,3 +546,88 @@ body::before {
 /* Fade-in */
 .fade-in { animation: fade-in .3s ease both; }
 @keyframes fade-in { from { opacity: 0; transform: translateY(6px); } }
+
+
+/* ── Connected South Mumbai Corridor Controls & Live Feed ─────────────────── */
+.corridor-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  width: 100%;
+}
+
+.junction-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.junction-nav-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  width: 100%;
+}
+
+.junction-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  background: var(--panel-alt);
+  color: var(--text);
+}
+.junction-nav-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.jnav-dir {
+  font-family: var(--font-mono);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.uc-stream-img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: var(--r-sm);
+}
+
+.algo-feed {
+  width: 100%;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 10px 12px;
+}
+.algo-feed-title {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+.algo-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 110px;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.algo-ev-row {
+  display: flex;
+  gap: 8px;
+  color: var(--text-dim);
+}
+.algo-ev-row.phase { color: var(--go); }
+.algo-ev-row.warn  { color: var(--caution); }
+.algo-ev-ts { color: var(--text-muted); flex-shrink: 0; }

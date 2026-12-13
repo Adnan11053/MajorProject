@@ -1,3 +1,4 @@
+
 #!/bin/bash
 # Smart Traffic System — Backend Startup Script
 set -e
@@ -9,32 +10,47 @@ echo "============================================="
 echo "  Smart Traffic System — Detection Backend"
 echo "============================================="
 
-# Check Python
-if ! command -v python3 &>/dev/null; then
-    echo "ERROR: python3 not found. Please install Python 3.8+"
+# Find Python
+if command -v python3 >/dev/null 2>&1; then
+    PYTHON=python3
+elif command -v python >/dev/null 2>&1; then
+    PYTHON=python
+else
+    echo "ERROR: Python not found. Install Python 3.8+."
     exit 1
 fi
 
-# Create and activate venv if not already present
-if [ ! -d "venv" ]; then
+# Create virtual environment if missing
+if [ ! -f "venv/bin/activate" ] && [ ! -f "venv/Scripts/activate" ]; then
     echo "[*] Creating virtual environment..."
-    python3 -m venv venv
+    "$PYTHON" -m venv venv
 fi
 
-source venv/bin/activate
+# Activate the correct environment
+if [ -f "venv/bin/activate" ]; then
+    source venv/bin/activate
+elif [ -f "venv/Scripts/activate" ]; then
+    source venv/Scripts/activate
+else
+    echo "ERROR: Could not create or locate the virtual environment."
+    exit 1
+fi
+
 echo "[*] Virtual environment active"
 
-# Install deps
+# Install dependencies
 echo "[*] Installing/verifying dependencies..."
-pip install --quiet -r requirements.txt
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 
-# Copy model if not present in backend dir
+# Check for model
 if [ ! -f "best.pt" ] && [ -f "../best.pt" ]; then
-    echo "[*] Model found at ../best.pt (will be used automatically)"
+    echo "[*] Model found at ../best.pt"
 fi
 
 echo "[*] Starting Flask server on http://localhost:5050"
 echo "[*] Press Ctrl+C to stop"
 echo "---------------------------------------------"
 
-PORT=5050 python3 app.py
+export PORT=5050
+python app.py

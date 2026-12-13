@@ -68,6 +68,9 @@
       <div class="toggle-thumb"></div>
     </label>
     <span id="auto-detect-status" class="toggle-label dim">Manual coords</span>
+
+    <!-- Multi-Junction & Algorithm Simulation link -->
+    <a href="simulation.html" class="btn btn-primary btn-sm" style="text-decoration:none;" title="Open 11-junction Adaptive vs. Traditional simulator">🕸️ Network &amp; Algo Sim</a>
   </div>
 </header>
 
@@ -126,15 +129,36 @@
         </div>
       </div>
 
+      <!-- Live video & connected corridor controls -->
+      <div class="corridor-controls">
+        <button id="btn-gen-video" class="btn btn-primary btn-sm" title="Create running traffic videos from uploaded approach images">
+          🎬 Generate Live Traffic Videos
+        </button>
+        <button id="btn-toggle-sim" class="btn btn-ghost btn-sm" title="Start or pause continuous Algorithm.py live controller">
+          ▶ Start Live Controller
+        </button>
+        <button id="btn-replicate" class="btn btn-ghost btn-sm" title="Copy current junction feeds to connected neighbors">
+          ⇄ Replicate to Next Junctions
+        </button>
+      </div>
+
       <!-- SVG Junction diagram -->
       <div id="junction-svg-container"></div>
 
       <!-- ─ Signal Plan ─ -->
       <div style="width:100%">
         <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;text-transform:uppercase;letter-spacing:.05em;">
-          Adaptive Signal Plan
+          Adaptive Signal Plan · Max-Pressure (Algorithm.py)
         </div>
         <div class="signal-plan" id="signal-plan"></div>
+      </div>
+
+      <!-- ─ Algorithm.py Live Decision Feed ─ -->
+      <div class="algo-feed" id="algo-feed">
+        <div class="algo-feed-title">Controller Decisions (Max-Pressure · Gap-Out · EV Pre-emption)</div>
+        <div class="algo-feed-list" id="algo-feed-list">
+          <div class="dim">Upload approach feeds and start Live Controller to watch real-time decisions.</div>
+        </div>
       </div>
 
       <hr class="section-divider">

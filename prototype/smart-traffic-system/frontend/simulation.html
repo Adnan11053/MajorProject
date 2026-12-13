@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Junction Vision — Multi-Junction Network &amp; Algorithm Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/simulation.css">
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     HEADER
+     ═══════════════════════════════════════════════════════════════ -->
+<header class="sim-header">
+  <div class="brand">
+    <div class="brand-mark"><div class="brand-mark-inner"></div></div>
+    <div class="brand-text">
+      <h1>Junction Vision — Network &amp; Algorithm Simulator</h1>
+      <p>11 Connected South Mumbai Junctions · Adaptive Max-Pressure (Algorithm.py) vs. Traditional Fixed-Time</p>
+    </div>
+  </div>
+
+  <div class="sim-controls-bar">
+    <span id="sim-clock" class="sim-clock-pill mono">t = 0.0s</span>
+    <button id="btn-play-pause" class="btn btn-ghost btn-sm" type="button">⏸ Pause</button>
+    <button id="btn-reset" class="btn btn-ghost btn-sm" type="button">⟳ Reset</button>
+    <div class="speed-group" title="Simulation speed">
+      <button class="speed-btn" data-speed="1" type="button">1×</button>
+      <button class="speed-btn active" data-speed="2" type="button">2×</button>
+      <button class="speed-btn" data-speed="4" type="button">4×</button>
+      <button class="speed-btn" data-speed="8" type="button">8×</button>
+    </div>
+    <a href="index.html" class="btn btn-primary btn-sm" style="text-decoration:none;">← Live YOLO Dashboard</a>
+  </div>
+</header>
+
+<main class="sim-main">
+
+  <!-- ─── SCENARIO & EVENT INJECTION BAR ──────────────────────────────── -->
+  <section class="scenario-panel">
+    <div class="scenario-top">
+      <div class="scenario-bar" id="scenario-bar"></div>
+      <div class="injector-bar">
+        <button id="btn-spawn-surge" class="btn btn-ghost btn-sm" type="button" title="Inject 7 mixed vehicles into selected junction">🌊 +Surge (Selected)</button>
+        <button id="btn-spawn-ev" class="btn btn-ghost btn-sm" type="button" title="Dispatch an Ambulance from Regal → Flora → CSMT → Crawford → JJ">🚑 +Ambulance Corridor</button>
+        <button id="btn-toggle-bottleneck" class="btn btn-ghost btn-sm" type="button" title="Simulate a downstream roadblock on selected junction">🚧 Block Selected Arm</button>
+      </div>
+    </div>
+    <div class="scenario-desc" id="scenario-desc"></div>
+  </section>
+
+  <!-- ─── COMPARATIVE KPI STRIP ───────────────────────────────────────── -->
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-title">Avg Vehicle Wait</div>
+      <div class="kpi-vals">
+        <div class="kpi-side"><span class="kpi-side-lbl">Adaptive</span><span class="kpi-val-a" id="kpi-wait-a">0.0s</span></div>
+        <div class="kpi-side" style="text-align:right"><span class="kpi-side-lbl">Traditional</span><span class="kpi-val-t" id="kpi-wait-t">0.0s</span></div>
+      </div>
+      <span class="kpi-delta neutral" id="kpi-wait-delta">—</span>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-title">Vehicles Cleared</div>
+      <div class="kpi-vals">
+        <div class="kpi-side"><span class="kpi-side-lbl">Adaptive</span><span class="kpi-val-a" id="kpi-clear-a">0</span></div>
+        <div class="kpi-side" style="text-align:right"><span class="kpi-side-lbl">Traditional</span><span class="kpi-val-t" id="kpi-clear-t">0</span></div>
+      </div>
+      <span class="kpi-delta neutral" id="kpi-clear-delta">—</span>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-title">Active Network Queue</div>
+      <div class="kpi-vals">
+        <div class="kpi-side"><span class="kpi-side-lbl">Adaptive</span><span class="kpi-val-a" id="kpi-queue-a">0 veh</span></div>
+        <div class="kpi-side" style="text-align:right"><span class="kpi-side-lbl">Traditional</span><span class="kpi-val-t" id="kpi-queue-t">0 veh</span></div>
+      </div>
+      <span class="kpi-delta neutral" id="kpi-queue-delta">—</span>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-title">Wasted Empty-Lane Green</div>
+      <div class="kpi-vals">
+        <div class="kpi-side"><span class="kpi-side-lbl">Adaptive</span><span class="kpi-val-a" id="kpi-waste-a">0s</span></div>
+        <div class="kpi-side" style="text-align:right"><span class="kpi-side-lbl">Traditional</span><span class="kpi-val-t" id="kpi-waste-t">0s</span></div>
+      </div>
+      <span class="kpi-delta neutral" id="kpi-waste-delta">—</span>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-title">🚑 Ambulance Transit Time</div>
+      <div class="kpi-vals">
+        <div class="kpi-side"><span class="kpi-side-lbl">Adaptive</span><span class="kpi-val-a" id="kpi-ev-a">—</span></div>
+        <div class="kpi-side" style="text-align:right"><span class="kpi-side-lbl">Traditional</span><span class="kpi-val-t" id="kpi-ev-t">—</span></div>
+      </div>
+      <span class="kpi-delta neutral" id="kpi-ev-delta">—</span>
+    </div>
+  </section>
+
+  <!-- ─── DUAL CONNECTED 11-JUNCTION NETWORKS ─────────────────────────── -->
+  <section class="dual-net-grid">
+    <div class="net-card adaptive-card">
+      <div class="net-head">
+        <div class="net-title">
+          <span class="panel-dot go"></span>
+          Adaptive AI Network (Max-Pressure + Aging + Preemption)
+        </div>
+        <span class="net-badge go">Algorithm.py · Live</span>
+      </div>
+      <canvas id="net-adaptive" class="net-canvas" title="Click any junction to inspect"></canvas>
+      <div class="legend-strip">
+        <span class="legend-item"><span class="legend-dot" style="background:#34D399"></span>Green / Car (1.0×)</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#60A5FA"></span>Biker (0.4×)</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#A78BFA"></span>Auto (0.8×)</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#FBBF24"></span>Truck (3.0×) / All-Red</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#F87171"></span>Bus (3.5×) / Red</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#FF3B3B"></span>🚑 Ambulance (Pre-empt)</span>
+      </div>
+    </div>
+
+    <div class="net-card trad-card">
+      <div class="net-head">
+        <div class="net-title">
+          <span class="panel-dot critical"></span>
+          Traditional Fixed-Time System (Blind Round-Robin)
+        </div>
+        <span class="net-badge red">Identical Arrivals · No AI</span>
+      </div>
+      <canvas id="net-traditional" class="net-canvas" title="Click any junction to inspect"></canvas>
+      <div class="legend-strip">
+        <span class="legend-item">🔁 Fixed static arm rotation</span>
+        <span class="legend-item">⏳ Serves empty lanes for full timer</span>
+        <span class="legend-item">🚫 Blind to downstream jams (spillback risk)</span>
+        <span class="legend-item">🚑 No emergency preemption</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── ALGORITHM X-RAY, SELECTED JUNCTION MICRO-VIEW & PROJECT PIPELINE ─ -->
+  <section class="xray-panel">
+    <div class="xray-head">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h2 id="insp-jxn-name" style="font-size:17px;font-family:var(--font-display);">CSMT Junction (6-way)</h2>
+          <select id="insp-jxn-select" class="junction-select" title="Select junction to inspect"></select>
+        </div>
+        <div id="insp-jxn-sub" class="mono dim" style="font-size:11.5px;margin-top:3px;">—</div>
+      </div>
+
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="algo" type="button">🧠 Algorithm X-Ray</button>
+        <button class="tab-btn" data-tab="pipeline" type="button">🏗️ Full Project Pipeline</button>
+        <button class="tab-btn" data-tab="charts" type="button">📈 Live Comparison Charts</button>
+      </div>
+    </div>
+
+    <!-- TAB 1: ALGORITHM X-RAY -->
+    <div id="tab-algo" class="tab-pane active">
+      <!-- 6-Step Decision Pipeline -->
+      <div class="algo-steps">
+        <div class="algo-step" id="rule-allred">
+          <span class="algo-step-num">STEP 0 · INVARIANT</span>
+          <span class="algo-step-name">All-Red Clearance</span>
+          <span class="algo-step-desc">Enforces 2.0s safety red across all arms before every phase change.</span>
+        </div>
+        <div class="algo-step" id="rule-ev">
+          <span class="algo-step-num">STEP 1 · PRIORITY</span>
+          <span class="algo-step-name">EV Preemption + Drop</span>
+          <span class="algo-step-desc">Immediately clears ambulances; drops early with cooldown once EV exits.</span>
+        </div>
+        <div class="algo-step" id="rule-starve">
+          <span class="algo-step-num">STEP 2 · FAIRNESS</span>
+          <span class="algo-step-name">Hard Starvation Cap</span>
+          <span class="algo-step-desc">Forces service if any non-empty arm waits past w_max_wait_sec.</span>
+        </div>
+        <div class="algo-step" id="rule-empty">
+          <span class="algo-step-num">STEP 3 · EFFICIENCY</span>
+          <span class="algo-step-name">Empty-Lane Skip</span>
+          <span class="algo-step-desc">Skips 0-vehicle arms immediately when other approaches are waiting.</span>
+        </div>
+        <div class="algo-step" id="rule-gap">
+          <span class="algo-step-num">STEP 4 · ACTUATED</span>
+          <span class="algo-step-name">Gap-Out Timer</span>
+          <span class="algo-step-desc">Ends green early after min_green if arrivals pause for gap_out_sec.</span>
+        </div>
+        <div class="algo-step" id="rule-pressure">
+          <span class="algo-step-num">STEP 5 · CORE MATH</span>
+          <span class="algo-step-name">Max-Pressure + Spillback</span>
+          <span class="algo-step-desc">Picks max P(a) while penalizing jammed downstream neighbors.</span>
+        </div>
+      </div>
+
+      <div id="live-formula-box" class="formula-box"></div>
+
+      <!-- Zoomed Side-by-Side Selected Junction Micro-View -->
+      <div class="micro-row">
+        <div class="micro-box">
+          <div class="micro-box-title" style="color:var(--go);">Selected Junction — Adaptive View</div>
+          <canvas id="micro-adaptive" class="micro-canvas"></canvas>
+        </div>
+        <div class="micro-box">
+          <div class="micro-box-title" style="color:var(--critical);">Selected Junction — Traditional View</div>
+          <canvas id="micro-traditional" class="micro-canvas"></canvas>
+        </div>
+      </div>
+
+      <div class="inspector-split">
+        <!-- Per-Arm Live State Table -->
+        <div class="arm-table-wrap">
+          <table class="arm-table">
+            <thead>
+              <tr>
+                <th>Arm</th>
+                <th>Vehicles (Classes)</th>
+                <th>Wtd Q</th>
+                <th>Downstream Q</th>
+                <th>Wait</th>
+                <th>Pressure P(a)</th>
+                <th>Adaptive</th>
+                <th>Traditional</th>
+              </tr>
+            </thead>
+            <tbody id="insp-arm-tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- Tunable ControlParams -->
+        <div class="params-box">
+          <div class="params-head">
+            <span>ControlParams (Live Tuning)</span>
+            <button id="btn-reset-params" class="btn btn-ghost btn-sm" type="button">Reset Defaults</button>
+          </div>
+          <div class="p-slider-row"><span>w_veh (queue weight)</span><input id="param-w-veh" type="range" min="0.2" max="2.5" step="0.1"><span class="mono" id="val-w-veh">1.0</span></div>
+          <div class="p-slider-row"><span>w_down (spillback)</span><input id="param-w-down" type="range" min="0" max="2.0" step="0.1"><span class="mono" id="val-w-down">0.8</span></div>
+          <div class="p-slider-row"><span>w_age (wait aging)</span><input id="param-w-age" type="range" min="0" max="1.0" step="0.05"><span class="mono" id="val-w-age">0.25</span></div>
+          <div class="p-slider-row"><span>w_max_wait_sec</span><input id="param-max-wait" type="range" min="15" max="120" step="5"><span class="mono" id="val-max-wait">50s</span></div>
+          <div class="p-slider-row"><span>min_green_sec</span><input id="param-min-green" type="range" min="4" max="16" step="1"><span class="mono" id="val-min-green">6s</span></div>
+          <div class="p-slider-row"><span>max_green_sec</span><input id="param-max-green" type="range" min="18" max="60" step="2"><span class="mono" id="val-max-green">32s</span></div>
+          <div class="p-slider-row"><span>gap_out_threshold</span><input id="param-gap-out" type="range" min="1.0" max="6.0" step="0.5"><span class="mono" id="val-gap-out">2.5s</span></div>
+          <div class="p-slider-row"><span>Traditional fixed</span><input id="param-trad-green" type="range" min="10" max="40" step="2"><span class="mono" id="val-trad-green">20s</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: FULL PROJECT PIPELINE -->
+    <div id="tab-pipeline" class="tab-pane">
+      <div class="pipeline-flow">
+        <div class="pipe-stage">
+          <span class="pipe-num">Stage 1 · Perception</span>
+          <span class="pipe-title">Hybrid YOLOv8 Vision</span>
+          <span class="pipe-file">backend/app.py · best.pt + yolov8s.pt</span>
+          <span class="pipe-desc">COCO detector proposes vehicles; custom <code>best.pt</code> + HSV beacon/canopy heuristics refine Indian autos &amp; ambulances.</span>
+          <span class="pipe-live" id="pipe-vision-val">—</span>
+        </div>
+
+        <div class="pipe-stage">
+          <span class="pipe-num">Stage 2 · Scoring</span>
+          <span class="pipe-title">Class Weighting &amp; Zones</span>
+          <span class="pipe-file">calibration.js · signal_controller.py</span>
+          <span class="pipe-desc">Converts raw counts into passenger-car-equivalent demand: Biker 0.4×, Auto 0.8×, Car 1.0×, Truck 3.0×, Bus 3.5×, EV 5.0×.</span>
+          <span class="pipe-live">Weighted demand → ApproachState</span>
+        </div>
+
+        <div class="pipe-stage">
+          <span class="pipe-num">Stage 3 · City Context</span>
+          <span class="pipe-title">TomTom Macro Flow</span>
+          <span class="pipe-file">tomtom.js · /api/junction/&lt;id&gt;/tomtom</span>
+          <span class="pipe-desc">Fetches live arterial speed vs. free-flow speed to compute congestion multiplier &amp; edge-road spillback penalties.</span>
+          <span class="pipe-live">Congestion factor scales green &amp; dn_q</span>
+        </div>
+
+        <div class="pipe-stage">
+          <span class="pipe-num">Stage 4 · Topology</span>
+          <span class="pipe-title">Connected Graph Sync</span>
+          <span class="pipe-file">south_mumbai_graph.py · NetworkCoordinator</span>
+          <span class="pipe-desc">Maps 11 South Mumbai 4/5/6-way junctions. Discharged vehicles flow out opposite exit arm into downstream neighbors.</span>
+          <span class="pipe-live" id="pipe-graph-val">—</span>
+        </div>
+
+        <div class="pipe-stage">
+          <span class="pipe-num">Stage 5 · Control</span>
+          <span class="pipe-title">Max-Pressure Decision</span>
+          <span class="pipe-file">Algorithm.py · JunctionController.tick()</span>
+          <span class="pipe-desc">Evaluates EV preemption, starvation cap, empty-lane skip, gap-out, and Max-Pressure with 2s all-red safety clearance.</span>
+          <span class="pipe-live" id="pipe-ctrl-val">—</span>
+        </div>
+      </div>
+
+      <div class="compare-matrix">
+        <div class="matrix-card" style="border-left:3px solid var(--go);">
+          <h4 style="color:var(--go);">How Adaptive Traffic System Handles Traffic</h4>
+          <ul>
+            <li><strong>Demand-Proportional Allocation:</strong> Allocates green duration from live class-weighted vehicle pressure instead of fixed timers.</li>
+            <li><strong>Empty-Lane Skipping &amp; Gap-Out:</strong> Immediately skips 0-queue approaches and terminates green early once platoon clears.</li>
+            <li><strong>Downstream Spillback Prevention:</strong> Subtracts <code>w_down × downstream_queue</code> so upstream signals never pump traffic into a jammed neighbor.</li>
+            <li><strong>Provably Bounded Wait:</strong> Aging (<code>+w_age × wait</code>) plus Hard Starvation Cap guarantees minor side streets never starve.</li>
+            <li><strong>Multi-Junction EV Green Wave:</strong> Preempts ambulances across connected junctions and immediately drops back with cooldown after EV exits.</li>
+          </ul>
+        </div>
+        <div class="matrix-card" style="border-left:3px solid var(--critical);">
+          <h4 style="color:var(--critical);">How Traditional Fixed-Time System Works</h4>
+          <ul>
+            <li><strong>Static Round-Robin Cycle:</strong> Rotates through every arm in fixed order for a hardcoded 20s green regardless of real queue density.</li>
+            <li><strong>Wasted Green Time:</strong> Holds green on empty approaches while congested arterial lanes sit on red accumulating delay.</li>
+            <li><strong>Spillback &amp; Gridlock Blindness:</strong> Unaware of downstream congestion; keeps discharging into full links until intersections lock up.</li>
+            <li><strong>No Emergency Awareness:</strong> Ambulances must wait behind normal queues through full red cycles at every single junction.</li>
+            <li><strong>No Cross-Junction Coordination:</strong> Each intersection operates in isolation without upstream/downstream telemetry exchange.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: PERFORMANCE CHARTS -->
+    <div id="tab-charts" class="tab-pane">
+      <div class="charts-grid">
+        <canvas id="chart-queue" class="chart-canvas"></canvas>
+        <canvas id="chart-wait" class="chart-canvas"></canvas>
+        <canvas id="chart-clear" class="chart-canvas"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── SIDE-BY-SIDE LIVE DECISION LOGS ─────────────────────────────── -->
+  <section class="logs-grid">
+    <div class="log-box">
+      <div class="panel-h2" style="margin-bottom:2px;">
+        <span class="panel-dot go"></span>
+        Adaptive Controller Decisions (Live)
+      </div>
+      <div id="feed-adaptive" class="ev-list"></div>
+    </div>
+
+    <div class="log-box">
+      <div class="panel-h2" style="margin-bottom:2px;">
+        <span class="panel-dot critical"></span>
+        Traditional Fixed-Timer Events (Live)
+      </div>
+      <div id="feed-traditional" class="ev-list"></div>
+    </div>
+  </section>
+
+</main>
+
+<script src="js/mumbai-junctions.js"></script>
+<script src="js/sim-engine.js"></script>
+<script src="js/sim-ui.js"></script>
+</body>
+</html>

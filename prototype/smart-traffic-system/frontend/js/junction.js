@@ -1,51 +1,59 @@
 /**
  * junction.js
- * Dynamic SVG junction renderer for 4-way junctions.
- * Supports live phase animation and per-arm congestion coloring.
+ * Dynamic N-way SVG junction renderer (supports 4-way, 5-way, 6-way junctions).
+ * Shows live open/closed signal states, approach counts/weights, downstream spillback,
+ * and clickable directional neighbor links to traverse connected junctions.
  */
 
 const JunctionRenderer = (() => {
-
   const COLORS = {
-    road:    "#1E2631",
-    surface: "#252E3A",
-    dash:    "#2A3441",
-    text:    "#E7ECF2",
-    dimText: "#8B96A5",
-    go:      "#34D399",
-    caution: "#FBBF24",
-    critical:"#F87171",
-    accent:  "#5EA8FF",
-    emergency:"#FF3B3B",
-    allRed:  "#F87171",
+    road:     "#1E2631",
+    surface:  "#252E3A",
+    dash:     "#2A3441",
+    text:     "#E7ECF2",
+    dimText:  "#8B96A5",
+    go:       "#34D399",
+    caution:  "#FBBF24",
+    critical: "#F87171",
+    accent:   "#5EA8FF",
   };
 
-  const DIRS_4 = [
-    { code: "N", label: "North", angle: -90 },
-    { code: "E", label: "East",  angle:   0 },
-    { code: "S", label: "South", angle:  90 },
-    { code: "W", label: "West",  angle: 180 },
-  ];
+  // Angle in SVG degrees where 0 = East (right), -90 = North (up), 90 = South (down), 180 = West (left)
+  const ARM_ANGLES = {
+    N:  -90,
+    NE: -45,
+    E:    0,
+    SE:  45,
+    S:   90,
+    SW: 135,
+    W:  180,
+    NW: -135,
+  };
 
-  function levelColor(level, hasEmergency) {
-    if (hasEmergency) return COLORS.emergency;
-    if (level === "high")   return COLORS.critical;
-    if (level === "med")    return COLORS.caution;
-    return COLORS.go;
-  }
+  const DIR_ARROWS = {
+    N: "↑", NE: "↗", E: "→", SE: "↘",
+    S: "↓", SW: "↙", W: "←", NW: "↖",
+  };
 
-  /**
-   * Build the static 4-way junction SVG (roads + dashes + center box).
-   * Returns an SVG element.
-   */
-  function buildSVG() {
-    const W = 400, H = 400, ROAD = 100, CX = 200, CY = 200;
+  let _onNavigate = null;
+  function onNavigate(cb) { _onNavigate = cb; }
+
+  function render(container, arms = ["N", "E", "S", "W"], neighbors = {}) {
+    container.innerHTML = "";
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "junction-stage";
+
+    const W = 440, H = 440, CX = 220, CY = 220;
+    const ROAD = arms.length >= 6 ? 76 : (arms.length === 5 ? 84 : 96);
+    const R_HUB = ROAD * 0.62;
+    const ARM_LEN = 166;
     const ns = "http://www.w3.org/2000/svg";
 
     const svg = document.createElementNS(ns, "svg");
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     svg.setAttribute("id", "junction-svg");
-    svg.style.cssText = "width:100%;max-width:460px;height:auto;";
+    svg.style.cssText = "width:100%;max-width:460px;height:auto;display:block;margin:0 auto;";
 
     const g = (tag, attrs = {}) => {
       const el = document.createElementNS(ns, tag);
@@ -53,203 +61,159 @@ const JunctionRenderer = (() => {
       return el;
     };
 
-    // ── roads ──────────────────────────────────────────────────
-    // North-South road
-    svg.appendChild(g("rect", { x: CX - ROAD/2, y: 0, width: ROAD, height: H, fill: COLORS.road }));
-    // East-West road
-    svg.appendChild(g("rect", { x: 0, y: CY - ROAD/2, width: W, height: ROAD, fill: COLORS.road }));
-    // Center intersection
-    svg.appendChild(g("rect", { x: CX - ROAD/2, y: CY - ROAD/2, width: ROAD, height: ROAD, fill: COLORS.surface }));
+    // Arrowhead def
+    const defs = g("defs");
+    const marker = g("marker", {
+      id: "arrowhead", markerWidth: 6, markerHeight: 6, refX: 3, refY: 3, orient: "auto",
+    });
+    marker.appendChild(g("polygon", { points: "0 0, 6 3, 0 6", fill: "#4A5568" }));
+    defs.appendChild(marker);
+    svg.appendChild(defs);
 
-    // ── center logo ────────────────────────────────────────────
-    const cLogo = g("circle", { cx: CX, cy: CY, r: 16, fill: "#131922", stroke: COLORS.dash, "stroke-width": 1 });
-    svg.appendChild(cLogo);
-    const cTxt = g("text", { x: CX, y: CY + 5, "text-anchor": "middle", "font-size": 9, "font-family": "IBM Plex Mono", fill: COLORS.dimText });
-    cTxt.textContent = "JXN";
-    svg.appendChild(cTxt);
-
-    // ── center lane dashes ────────────────────────────────────
-    const dashAttrs = { stroke: COLORS.dash, "stroke-width": 2, "stroke-dasharray": "8 8" };
-    svg.appendChild(g("line", { x1: CX, y1: 0, x2: CX, y2: CY - ROAD/2, ...dashAttrs }));
-    svg.appendChild(g("line", { x1: CX, y1: CY + ROAD/2, x2: CX, y2: H, ...dashAttrs }));
-    svg.appendChild(g("line", { x1: 0, y1: CY, x2: CX - ROAD/2, y2: CY, ...dashAttrs }));
-    svg.appendChild(g("line", { x1: CX + ROAD/2, y1: CY, x2: W, y2: CY, ...dashAttrs }));
-
-    // ── crosswalk stripes ─────────────────────────────────────
-    const stripe = (x, y, w, h) => g("rect", { x, y, width: w, height: h, fill: "#2D3A4A", rx: 1 });
-    // North crosswalk
-    for (let i = 0; i < 5; i++) svg.appendChild(stripe(CX - ROAD/2 + i*20, CY - ROAD/2 - 12, 12, 10));
-    // South crosswalk
-    for (let i = 0; i < 5; i++) svg.appendChild(stripe(CX - ROAD/2 + i*20, CY + ROAD/2 + 2, 12, 10));
-    // West crosswalk
-    for (let i = 0; i < 5; i++) svg.appendChild(stripe(CX - ROAD/2 - 12, CY - ROAD/2 + i*20, 10, 12));
-    // East crosswalk
-    for (let i = 0; i < 5; i++) svg.appendChild(stripe(CX + ROAD/2 + 2, CY - ROAD/2 + i*20, 10, 12));
-
-    // ── arm elements (congestion bars + traffic lights + labels) ──
-    DIRS_4.forEach(dir => {
-      const arm = buildArmElements(ns, g, dir, ROAD, CX, CY, W, H);
-      arm.forEach(el => svg.appendChild(el));
+    // 1. Draw all road rectangles first (rotated from CX, CY along +X then rotated to angle)
+    arms.forEach(code => {
+      const ang = ARM_ANGLES[code] ?? 0;
+      const roadGrp = g("g", { transform: `translate(${CX},${CY}) rotate(${ang})` });
+      roadGrp.appendChild(g("rect", {
+        x: 0, y: -ROAD / 2, width: ARM_LEN, height: ROAD, fill: COLORS.road, rx: 4,
+      }));
+      roadGrp.appendChild(g("line", {
+        x1: R_HUB + 14, y1: 0, x2: ARM_LEN - 8, y2: 0,
+        stroke: COLORS.dash, "stroke-width": 2, "stroke-dasharray": "7 7",
+      }));
+      // Crosswalk stripes near hub
+      for (let sy = -ROAD / 2 + 6; sy < ROAD / 2 - 8; sy += 16) {
+        roadGrp.appendChild(g("rect", {
+          x: R_HUB + 2, y: sy, width: 9, height: 10, fill: "#2D3A4A", rx: 1,
+        }));
+      }
+      svg.appendChild(roadGrp);
     });
 
+    // 2. Central intersection hub
+    svg.appendChild(g("circle", { cx: CX, cy: CY, r: R_HUB + 4, fill: COLORS.surface, stroke: COLORS.dash, "stroke-width": 1.5 }));
+    svg.appendChild(g("circle", { cx: CX, cy: CY, r: 17, fill: "#131922", stroke: COLORS.dash, "stroke-width": 1 }));
+    const cTxt = g("text", {
+      x: CX, y: CY + 4, "text-anchor": "middle", "font-size": 9,
+      "font-family": "IBM Plex Mono, monospace", fill: COLORS.dimText,
+    });
+    cTxt.textContent = `${arms.length}-WAY`;
+    svg.appendChild(cTxt);
+
+    // 3. Per-arm stop bars, traffic lights, flow arrows, and upright labels
+    arms.forEach(code => {
+      const ang = ARM_ANGLES[code] ?? 0;
+      const rad = (ang * Math.PI) / 180;
+      const armGrp = g("g", { transform: `translate(${CX},${CY}) rotate(${ang})` });
+
+      // Stop-line gate bar (colored by OPEN/CLOSED signal state)
+      armGrp.appendChild(g("rect", {
+        x: R_HUB + 14, y: -ROAD / 2 + 2, width: 10, height: ROAD - 4, rx: 3,
+        fill: COLORS.critical, id: `bar-${code}`,
+      }));
+
+      // Incoming flow arrow pointing toward intersection center
+      armGrp.appendChild(g("line", {
+        x1: ARM_LEN - 26, y1: 0, x2: R_HUB + 30, y2: 0,
+        stroke: COLORS.dimText, "stroke-width": 1.5, "stroke-dasharray": "4 4",
+        id: `arrow-${code}`, "marker-end": "url(#arrowhead)",
+      }));
+
+      // Traffic signal housing beside the arm
+      const tlX = R_HUB + 12;
+      const tlY = ROAD / 2 + 5;
+      armGrp.appendChild(g("rect", {
+        x: tlX, y: tlY, width: 28, height: 12, rx: 3,
+        fill: "#131922", stroke: COLORS.dash, "stroke-width": 1,
+      }));
+      armGrp.appendChild(g("circle", { cx: tlX + 5,  cy: tlY + 6, r: 3.8, fill: COLORS.critical, id: `sig-red-${code}`,   opacity: 1 }));
+      armGrp.appendChild(g("circle", { cx: tlX + 14, cy: tlY + 6, r: 3.8, fill: COLORS.caution,  id: `sig-amb-${code}`,   opacity: 0.2 }));
+      armGrp.appendChild(g("circle", { cx: tlX + 23, cy: tlY + 6, r: 3.8, fill: COLORS.go,       id: `sig-green-${code}`, opacity: 0.2 }));
+
+      svg.appendChild(armGrp);
+
+      // Upright vehicle count & weight labels placed along the arm axis
+      const lblDist = ARM_LEN + 24;
+      const lx = CX + Math.cos(rad) * lblDist;
+      const ly = CY + Math.sin(rad) * lblDist;
+
+      const badge = g("text", {
+        x: lx, y: ly - 10, "text-anchor": "middle",
+        "font-family": "IBM Plex Mono, monospace", "font-size": 10, "font-weight": 600,
+        fill: COLORS.accent,
+      });
+      badge.textContent = code;
+      svg.appendChild(badge);
+
+      const countText = g("text", {
+        x: lx, y: ly + 6, "text-anchor": "middle",
+        "font-family": "Space Grotesk, sans-serif", "font-size": 16, "font-weight": 700,
+        fill: COLORS.text, id: `count-${code}`,
+      });
+      countText.textContent = "0";
+      svg.appendChild(countText);
+
+      const scoreText = g("text", {
+        x: lx, y: ly + 19, "text-anchor": "middle",
+        "font-family": "IBM Plex Mono, monospace", "font-size": 9,
+        fill: COLORS.dimText, id: `score-${code}`,
+      });
+      scoreText.textContent = "w:0.0";
+      svg.appendChild(scoreText);
+    });
+
+    wrapper.appendChild(svg);
+
+    // 4. Directional neighbor navigation bar around the diagram
+    const navEntries = Object.entries(neighbors || {});
+    if (navEntries.length > 0) {
+      const navRow = document.createElement("div");
+      navRow.className = "junction-nav-row";
+      navEntries.forEach(([armCode, link]) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-ghost btn-sm junction-nav-btn";
+        btn.title = `Scroll / go ${armCode} to ${link.label}`;
+        btn.innerHTML = `<span class="jnav-dir">${DIR_ARROWS[armCode] || armCode}</span> <span>${armCode}: ${link.label}</span>`;
+        btn.addEventListener("click", () => {
+          if (_onNavigate) _onNavigate(link.target_id);
+        });
+        navRow.appendChild(btn);
+      });
+      wrapper.appendChild(navRow);
+    }
+
+    container.appendChild(wrapper);
     return svg;
   }
 
-  function buildArmElements(ns, g, dir, ROAD, CX, CY, W, H) {
-    const els = [];
-    const { code } = dir;
-
-    // Traffic light signal indicator (circle, position near intersection edge)
-    const TL_POS = {
-      N: { x: CX + ROAD/2 + 10, y: CY - ROAD/2 - 22 },
-      S: { x: CX - ROAD/2 - 22, y: CY + ROAD/2 + 10 },
-      E: { x: CX + ROAD/2 + 10, y: CY + ROAD/2 + 10 },
-      W: { x: CX - ROAD/2 - 22, y: CY - ROAD/2 - 22 },
-    };
-
-    // Congestion bar (colored rectangle near junction edge)
-    const BAR = {
-      N: { x: CX - ROAD/2, y: CY - ROAD/2 - 18, width: ROAD, height: 10, rx: 3 },
-      S: { x: CX - ROAD/2, y: CY + ROAD/2 + 8,  width: ROAD, height: 10, rx: 3 },
-      E: { x: CX + ROAD/2 + 8,  y: CY - ROAD/2, width: 10, height: ROAD, rx: 3 },
-      W: { x: CX - ROAD/2 - 18, y: CY - ROAD/2, width: 10, height: ROAD, rx: 3 },
-    }[code];
-
-    const bar = g("rect", { ...BAR, fill: COLORS.go, id: `bar-${code}` });
-    els.push(bar);
-
-    // Traffic signal housing
-    const tl = TL_POS[code];
-    const housing = g("rect", { x: tl.x, y: tl.y, width: 12, height: 28, rx: 3,
-                                 fill: "#131922", stroke: COLORS.dash, "stroke-width": 1 });
-    els.push(housing);
-
-    // Signal lights (red, amber, green circles)
-    const lights = [
-      { cy: tl.y + 5,  color: COLORS.critical, id: `sig-red-${code}`,   opacity: 0.3 },
-      { cy: tl.y + 14, color: COLORS.caution,  id: `sig-amb-${code}`,   opacity: 0.3 },
-      { cy: tl.y + 23, color: COLORS.go,       id: `sig-green-${code}`, opacity: 0.3 },
-    ];
-    lights.forEach(l => els.push(g("circle", { cx: tl.x + 6, cy: l.cy, r: 4, fill: l.color, id: l.id, opacity: l.opacity })));
-
-    // Approach flow arrows
-    const ARROW = {
-      N: { x1: CX, y1: 50, x2: CX, y2: CY - ROAD/2 - 22, dir: "down" },
-      S: { x1: CX, y1: H-50, x2: CX, y2: CY + ROAD/2 + 22, dir: "up" },
-      E: { x1: W-50, y1: CY, x2: CX + ROAD/2 + 22, y2: CY, dir: "left" },
-      W: { x1: 50, y1: CY, x2: CX - ROAD/2 - 22, y2: CY, dir: "right" },
-    }[code];
-    const arrow = g("line", { x1: ARROW.x1, y1: ARROW.y1, x2: ARROW.x2, y2: ARROW.y2,
-                               stroke: COLORS.dimText, "stroke-width": 1.5,
-                               "stroke-dasharray": "4 4", id: `arrow-${code}`,
-                               "marker-end": "url(#arrowhead)" });
-    els.push(arrow);
-
-    // Vehicle count text
-    const COUNT_POS = {
-      N: { x: CX, y: 35 },
-      S: { x: CX, y: H - 22 },
-      E: { x: W - 22, y: CY - 8 },
-      W: { x: 22,     y: CY - 8 },
-    }[code];
-    const countText = g("text", { x: COUNT_POS.x, y: COUNT_POS.y, "text-anchor": "middle",
-                                   "font-family": "Space Grotesk, sans-serif",
-                                   "font-size": 18, "font-weight": 700,
-                                   fill: "#E7ECF2", id: `count-${code}` });
-    countText.textContent = "0";
-    els.push(countText);
-
-    // Weighted score sub-label
-    const SCORE_POS = {
-      N: { x: CX, y: 52 },
-      S: { x: CX, y: H - 7 },
-      E: { x: W - 22, y: CY + 10 },
-      W: { x: 22,     y: CY + 10 },
-    }[code];
-    const scoreText = g("text", { x: SCORE_POS.x, y: SCORE_POS.y, "text-anchor": "middle",
-                                   "font-family": "IBM Plex Mono, monospace",
-                                   "font-size": 9, fill: COLORS.dimText, id: `score-${code}` });
-    scoreText.textContent = "score: 0";
-    els.push(scoreText);
-
-    // Direction label
-    const LABEL_POS = {
-      N: { x: CX + 12, y: 35 },
-      S: { x: CX + 12, y: H - 22 },
-      E: { x: W - 6,   y: CY + 26 },
-      W: { x: 6,       y: CY + 26 },
-    }[code];
-    const labelText = g("text", { x: LABEL_POS.x, y: LABEL_POS.y, "text-anchor": "start",
-                                   "font-family": "IBM Plex Mono, monospace",
-                                   "font-size": 10, fill: COLORS.dimText });
-    labelText.textContent = code;
-    els.push(labelText);
-
-    return els;
-  }
-
-  /**
-   * Update a single arm's visual state.
-   */
-  function updateArm(code, { vehicle_count = 0, weighted_score = 0, level = "low", has_emergency = false }) {
-    const color = levelColor(level, has_emergency);
-    const bar = document.getElementById(`bar-${code}`);
-    if (bar) bar.setAttribute("fill", color);
+  function updateArm(code, { vehicle_count = 0, weighted_score = 0, downstream_queue = 0 }) {
     const ct = document.getElementById(`count-${code}`);
     if (ct) ct.textContent = vehicle_count;
     const sc = document.getElementById(`score-${code}`);
-    if (sc) sc.textContent = `w:${weighted_score.toFixed(1)}`;
+    if (sc) {
+      sc.textContent = downstream_queue > 0.5
+        ? `w:${weighted_score.toFixed(1)} dn:${downstream_queue.toFixed(0)}`
+        : `w:${weighted_score.toFixed(1)}`;
+    }
   }
 
-  /**
-   * Update traffic signal lights for an arm.
-   * state: "green" | "amber" | "red" | "all_red"
-   */
   function setSignalState(code, state) {
     const redEl   = document.getElementById(`sig-red-${code}`);
     const ambEl   = document.getElementById(`sig-amb-${code}`);
     const greenEl = document.getElementById(`sig-green-${code}`);
+    const barEl   = document.getElementById(`bar-${code}`);
+    if (barEl) {
+      const barColor =
+        state === "green" ? COLORS.go :
+        state === "amber" || state === "all_red" ? COLORS.caution : COLORS.critical;
+      barEl.setAttribute("fill", barColor);
+    }
     if (!redEl) return;
-    redEl.setAttribute("opacity",   state === "red" || state === "all_red" ? 1 : 0.2);
-    ambEl.setAttribute("opacity",   state === "amber" ? 1 : 0.2);
+    redEl.setAttribute("opacity",   state === "red" ? 1 : 0.2);
+    ambEl.setAttribute("opacity",   state === "amber" || state === "all_red" ? 1 : 0.2);
     greenEl.setAttribute("opacity", state === "green" ? 1 : 0.2);
   }
 
-  /**
-   * Animate all arms to all-red, then set the active one green.
-   */
-  function setActivePhase(activeCode, allCodes) {
-    allCodes.forEach(code => setSignalState(code, code === activeCode ? "green" : "red"));
-  }
-
-  /**
-   * Build and inject the SVG arrowhead marker def.
-   */
-  function injectDefs(svg) {
-    const ns = "http://www.w3.org/2000/svg";
-    const defs = document.createElementNS(ns, "defs");
-    const marker = document.createElementNS(ns, "marker");
-    marker.setAttribute("id", "arrowhead");
-    marker.setAttribute("markerWidth", "6");
-    marker.setAttribute("markerHeight", "6");
-    marker.setAttribute("refX", "3");
-    marker.setAttribute("refY", "3");
-    marker.setAttribute("orient", "auto");
-    const poly = document.createElementNS(ns, "polygon");
-    poly.setAttribute("points", "0 0, 6 3, 0 6");
-    poly.setAttribute("fill", "#2A3441");
-    marker.appendChild(poly);
-    defs.appendChild(marker);
-    svg.insertBefore(defs, svg.firstChild);
-  }
-
-  function render(container) {
-    container.innerHTML = "";
-    const svg = buildSVG();
-    injectDefs(svg);
-    container.appendChild(svg);
-    return svg;
-  }
-
-  return { render, updateArm, setSignalState, setActivePhase, levelColor };
+  return { render, updateArm, setSignalState, onNavigate };
 })();

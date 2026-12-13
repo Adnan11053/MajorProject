@@ -41,10 +41,12 @@ const SignalEngine = (() => {
   function compute(approaches) {
     const N = approaches.length;
 
-    // ── check for emergency pre-emption ──────────────────────
-    const emergencyIdx = approaches.findIndex(a => a.has_emergency);
-    if (emergencyIdx !== -1) {
-      return buildEmergencyPlan(approaches, emergencyIdx);
+    // ── check for emergency pre-emption (supports 1 or more arms) ──
+    const emergencyIndices = approaches
+      .map((a, i) => (a.has_emergency ? i : -1))
+      .filter(i => i !== -1);
+    if (emergencyIndices.length > 0) {
+      return buildEmergencyPlan(approaches, emergencyIndices);
     }
 
     // ── compute effective demand ──────────────────────────────
@@ -101,33 +103,61 @@ const SignalEngine = (() => {
     };
   }
 
-  function buildEmergencyPlan(approaches, emergencyIdx) {
-    // Emergency: give maximum green to emergency arm immediately,
-    // all other arms get minimum green
+  function buildEmergencyPlan(approaches, emergencyIndices) {
+    // Emergency: prioritize all emergency arms sequentially (highest demand first),
+    // while non-emergency arms receive minimum green to prevent starvation.
+    const N = approaches.length;
+    const emergSet = new Set(emergencyIndices);
+    const demands = approaches.map(a =>
+      Math.round(((a.weighted_score || 0) * (a.zone_calibration || 1)) * 100) / 100
+    );
+
+    const sortedEmergency = [...emergencyIndices].sort((a, b) => demands[b] - demands[a]);
+    const sortedOthers = approaches
+      .map((_, i) => i)
+      .filter(i => !emergSet.has(i))
+      .sort((a, b) => demands[b] - demands[a]);
+    const order = [...sortedEmergency, ...sortedOthers];
+
+    // Allocate green times: single emergency gets MAX_GREEN; multiple share priority pool
+    const greens = Array(N).fill(params.MIN_GREEN);
+    if (emergencyIndices.length === 1) {
+      greens[emergencyIndices[0]] = params.MAX_GREEN;
+    } else {
+      const K = emergencyIndices.length;
+      const pool = Math.max(
+        K * params.MIN_GREEN,
+        params.CYCLE_LENGTH - N * params.ALL_RED_CLEARANCE - (N - K) * params.MIN_GREEN
+      );
+      const totalEmergDemand = emergencyIndices.reduce((s, i) => s + demands[i], 0);
+      emergencyIndices.forEach(i => {
+        const share = totalEmergDemand > 0 ? demands[i] / totalEmergDemand : 1 / K;
+        const raw = Math.round(pool * share);
+        greens[i] = Math.max(params.MIN_GREEN, Math.min(params.MAX_GREEN, raw));
+      });
+    }
+
+    const totalGreen = greens.reduce((s, g) => s + g, 0);
     const phases = approaches.map((a, i) => ({
       code:     a.code,
       name:     a.name,
-      green:    i === emergencyIdx ? params.MAX_GREEN : params.MIN_GREEN,
+      green:    greens[i],
       all_red:  params.ALL_RED_CLEARANCE,
-      demand:   i === emergencyIdx ? 999 : 0,
-      pct:      i === emergencyIdx ? 100 : 0,
-      level:    i === emergencyIdx ? "critical" : "low",
-      is_emergency: i === emergencyIdx,
+      demand:   demands[i],
+      pct:      totalGreen > 0 ? Math.round((greens[i] / totalGreen) * 100) : 0,
+      level:    emergSet.has(i) ? "critical" : congestionLevel(a.weighted_score || 0, a.vehicle_count || 0),
+      is_emergency: emergSet.has(i),
     }));
 
-    // Put emergency arm first in phase order
-    const order = [
-      emergencyIdx,
-      ...approaches.map((_, i) => i).filter(i => i !== emergencyIdx),
-    ];
-
     const totalCycle = phases.reduce((s, p) => s + p.green + p.all_red, 0);
+    const emergencyArms = sortedEmergency.map(i => approaches[i].code);
     return {
       phases,
       phase_order: order.map(i => approaches[i].code),
       total_cycle: totalCycle,
       emergency_preempt: true,
-      emergency_arm: approaches[emergencyIdx].code,
+      emergency_arms: emergencyArms,
+      emergency_arm: emergencyArms.join(", "),
     };
   }
 
@@ -182,9 +212,11 @@ const SignalEngine = (() => {
       if (!phase) continue;
       const phaseTotal = phase.green + phase.all_red;
       if (elapsedS < cursor + phase.green) {
-        return { ...phase, state: "green", remaining: Math.round(cursor + phase.green - elapsedS) };
+        const rem = Math.max(0, cursor + phase.green - elapsedS);
+        return { ...phase, state: "green", remaining: Math.ceil(rem), remainingExact: rem };
       } else if (elapsedS < cursor + phaseTotal) {
-        return { ...phase, state: "all_red", remaining: Math.round(cursor + phaseTotal - elapsedS) };
+        const rem = Math.max(0, cursor + phaseTotal - elapsedS);
+        return { ...phase, state: "all_red", remaining: Math.ceil(rem), remainingExact: rem };
       }
       cursor += phaseTotal;
     }
